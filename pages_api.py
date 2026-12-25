@@ -1442,22 +1442,16 @@ class PagesAPIMixin:
             "module": None,
             "standalone": None,
         }
-        allowed_contracts = {
-            "series.diagnostics",
-            "series.control",
-            "series.webui",
-            "series.module",
-            "series.model_router",
-            "update_manager.series_runtime",
+        contract_methods = {
+            "diagnostic_log_contract": "series.diagnostics",
+            "series_control_contract": "series.control",
+            "webui_panels_contract": "series.webui",
+            "series_module_contract": "series.module",
+            "series_runtime_contract": "update_manager.series_runtime",
+            "series_model_router_contract": "series.model_router",
         }
-        for method_name in (
-            "diagnostic_log_contract",
-            "series_control_contract",
-            "webui_panels_contract",
-            "series_module_contract",
-            "series_runtime_contract",
-            "series_model_router_contract",
-        ):
+        identities = {runtime_id, canonical_id}
+        for method_name, expected_name in contract_methods.items():
             declaration = getattr(instance, method_name, None)
             if not callable(declaration):
                 continue
@@ -1469,20 +1463,42 @@ class PagesAPIMixin:
                 continue
             if not isinstance(value, dict):
                 continue
-            name = value.get("name")
-            version = value.get("version")
-            if not isinstance(name, str) or name not in allowed_contracts:
+            raw_name = value.get("name")
+            if not isinstance(raw_name, str):
                 continue
-            # series.webui 的旧契约允许缺失 version；其余要求 1.x。
+            name, separator, suffix = raw_name.partition("@")
+            if name != expected_name:
+                continue
+            version = value.get("version")
+            if separator and (not suffix or version != suffix):
+                continue
+            # Actual shared contracts include qualified and bare names. An
+            # explicit contradictory module identity is never counted.
+            declared_id = value.get("plugin_id")
+            declared_series = value.get("series_id")
+            if declared_id is not None and (not isinstance(declared_id, str) or declared_id not in identities):
+                continue
+            if declared_series is not None and declared_series != DIAGNOSTIC_SERIES_ID:
+                continue
             if name == "series.module":
-                module = _normalize_module_contract(value)
+                if declared_id not in identities or declared_series != DIAGNOSTIC_SERIES_ID:
+                    continue
+                module = _normalize_module_contract({**value, "name": "series.module@1.0"})
                 if module is not None:
                     count += 1
                     details["module"] = module
+                    if details["standalone"] is None:
+                        details["standalone"] = module["standalone"]
                 continue
-            if name == "series.webui" and version in (None, ""):
+            if name == "series.webui":
+                # v1 and v2 both exist in the actual series. The legacy bare
+                # declaration with no version remains read-only summary compatible.
+                major = version.split(".", 1)[0] if isinstance(version, str) else ""
+                if not (major in {"1", "2"} or (not separator and version in (None, ""))):
+                    continue
                 count += 1
                 details["webui"] = True
+                details["webui_version"] = version or "legacy"
                 panels = value.get("panels")
                 if isinstance(panels, (list, tuple)):
                     details["webui_panels"] = len(panels)
@@ -1490,6 +1506,7 @@ class PagesAPIMixin:
                 if isinstance(standalone, dict):
                     details["standalone"] = {
                         "available": bool(standalone.get("available")),
+                        "entry": str(standalone.get("entry") or ""),
                         "pages": [str(item) for item in standalone.get("pages", []) if isinstance(item, str)]
                         if isinstance(standalone.get("pages"), (list, tuple))
                         else [],
@@ -1501,8 +1518,6 @@ class PagesAPIMixin:
                     details["diagnostics"] = True
                 elif name == "series.control":
                     details["control"] = True
-                elif name == "series.webui":
-                    details["webui"] = True
                 elif name == "series.model_router":
                     details["model_router"] = True
                 elif name == "update_manager.series_runtime":

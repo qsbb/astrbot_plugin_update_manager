@@ -266,6 +266,8 @@ def contract() -> dict[str, Any]:
     return {
         "name": MODEL_ROUTER_CONTRACT,
         "version": "1.1",
+        "plugin_id": "astrbot_plugin_update_manager",
+        "series_id": "ningxin_suxi",
         "read_only": True,
         "capabilities": ("resolve", "status"),
         "kinds": MODEL_KINDS,

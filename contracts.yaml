@@ -37,6 +37,16 @@ members:
   alias: 通
   version_source: main.py:__version__
   local_required: false
+incubating_members:
+- plugin_id: astrbot_plugin_douyin
+  alias: 趣
+  lifecycle_managed: false
+  status: prerelease_readonly
+  expected_methods:
+  - series_module_contract
+  - diagnostic_log_contract
+  - webui_panels_contract
+  webui_version: '1.0'
 contracts:
 - name: series.module
   version: '1.0'

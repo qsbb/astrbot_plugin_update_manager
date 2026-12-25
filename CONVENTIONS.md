@@ -38,6 +38,8 @@
 | 核 | `astrbot_plugin_update_manager` | 更新与治理：安全更新/回滚、每日规则、系列诊断、模型路由、配置接管 |
 | 通 | `astrbot_plugin_companion_phone` | 手机操作：真机/Redroid 双模式的读屏、点按、输入、滑动与启动应用；白名单即操作边界，含会话门控与双层高危拦截 |
 
+> 趣（`astrbot_plugin_douyin`）为已分配的系列预发行模块，按 `contracts.yaml` 的 incubating_members 做只读审计与诊断发现；仍未进入固定安装/更新名单，不冒称完整 2.0 WebUI 或配置接管。
+>
 > 枢（`astrbot_plugin_orchestration_hub`）已忽略：不在治理范围内，本规范不约束它。其单字「枢」视为已分配，不得释放给其他插件复用；若未来重新接入，按第 12 章清单从零执行。
 
 ### 2.2 不可变标识（改动即破坏性变更）

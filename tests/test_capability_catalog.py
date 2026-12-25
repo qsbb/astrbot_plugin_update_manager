@@ -112,7 +112,7 @@ def test_switch_field_is_declared_on_boolean_master_switch_capabilities():
         "relationship_memory": "cross_platform_memory_enabled",
         "env_facts": "opportunity_cache_enabled",
         "identity_auth": "enabled",
-        "join_review": "auto_moderate",
+        "moderation": "auto_moderate",
         "security_guard": "enable_api_guard",
         "proactive_env": "proactive_enabled",
         "delivery_rhythm": "segment_enabled",
@@ -128,7 +128,10 @@ def test_switch_field_is_declared_on_boolean_master_switch_capabilities():
         assert provider["switch_label"].strip(), capability_id
     assert caps["identity_auth"]["providers"][0]["switch_label"] == "身份守卫"
     assert caps["security_guard"]["providers"][0]["switch_label"] == "接口防护"
-    assert caps["join_review"]["providers"][0]["switch_label"] == "自动审核"
+    assert caps["moderation"]["providers"][0]["switch_label"] == "独立 LLM 审核"
+    assert caps["join_review"]["providers"][0]["switch_field"] == ""
+    assert caps["join_review"]["providers"][0]["panels"] == ["join_review"]
+    assert caps["phone_interaction"]["providers"][0]["panels"] == ["phone_status","phone_apps","phone_audit"]
 
 
 def test_capabilities_without_boolean_master_switch_declare_none():

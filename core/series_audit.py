@@ -298,6 +298,31 @@ def audit(
                 f"unregistered contract methods: {plugin_id} {unknown}"
             )
 
+    # A branded prerelease can be visible in read-only inventory without
+    # silently entering the trusted installation/update registry.
+    incubating_report: dict[str, Any] = {}
+    for spec in registry.get("incubating_members", []):
+        if not isinstance(spec, dict) or not spec.get("plugin_id"):
+            continue
+        plugin_id = str(spec["plugin_id"])
+        repo = root / plugin_id
+        present = repo.is_dir()
+        expected = {str(method) for method in spec.get("expected_methods", [])}
+        methods = _contract_methods(repo) if present else set()
+        missing = sorted(expected - methods) if present else []
+        incubating_report[plugin_id] = {
+            "present": present,
+            "alias": str(spec.get("alias") or ""),
+            "status": str(spec.get("status") or "incubating"),
+            "lifecycle_managed": False,
+            "metadata_version": _metadata_version(repo) if present else "",
+            "expected_methods_present": sorted(expected & methods),
+            "missing_methods": missing,
+            "declared_webui_version": str(spec.get("webui_version") or ""),
+        }
+        if missing:
+            warnings.append(f"incubating member contracts pending: {plugin_id} {missing}")
+
     rc_files = _request_context_files(root)
     groups: dict[str, list[str]] = {}
     for path in rc_files:
@@ -327,6 +352,7 @@ def audit(
         "series_id": registry.get("series_id", ""),
         "root": str(root),
         "members": member_report,
+        "incubating_members": incubating_report,
         "contracts": contract_report,
         "flows": flow_report,
         "unregistered_contract_methods": observed,

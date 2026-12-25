@@ -12,6 +12,7 @@ from typing import Any, Callable, Mapping
 
 from .adapters.storage import AtomicJsonStore
 from .capability_catalog import catalog_payload
+from .webui_panels import WebUIPanelsGateway
 from .trusted import DIAGNOSTIC_SERIES_ID, TRUSTED_BY_ID, TRUSTED_SERIES
 
 CONTRACT_NAME = "series.control@1.0"
@@ -171,6 +172,12 @@ class SeriesControlGateway:
 
     async def overview(self) -> dict[str, Any]:
         rows = []
+        declared = {
+            provider["plugin_id"]
+            for capability in catalog_payload()["capabilities"]
+            for provider in capability["providers"] if provider["panels"]
+        }
+        panels_gateway = WebUIPanelsGateway(self.adapter)
         for trusted in TRUSTED_SERIES:
             row: dict[str, Any] = {
                 "plugin_id": trusted.plugin_id,
@@ -187,6 +194,14 @@ class SeriesControlGateway:
                 row.update({"status": "managed" if self._state["mode"] == "managed" else "native", "reason": "MODE_SYNC_FAILED" if mode_error else "OK", "mode_error": mode_error, "contract": dict(_public_schema(contract)), "plugin_id": canonical})
             except Exception as exc:
                 row["reason"] = str(exc) if str(exc) in {"PLUGIN_NOT_LOADED", "CONTRACT_UNAVAILABLE", "CONTRACT_VERSION_UNSUPPORTED"} else "CONTRACT_UNAVAILABLE"
+            if trusted.plugin_id in declared:
+                # Panel readiness is independent of a field-control contract.
+                # Reuse the existing trusted, version-checked panel gateway.
+                try:
+                    panel_info = await panels_gateway.panels(trusted.plugin_id)
+                    row["panel_ids"] = [item["id"] for item in panel_info["panels"]]
+                except Exception:
+                    row["panel_ids"] = []
             rows.append(row)
         return {
             "contract": CONTRACT_NAME,

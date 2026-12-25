@@ -3276,3 +3276,48 @@ def test_model_test_start_and_status_expose_per_kind_progress(monkeypatch, tmp_p
         assert calls == ["chat"]
 
     asyncio.run(exercise())
+
+def test_module_overview_recognizes_real_qualified_contract_versions(monkeypatch,tmp_path):
+    module=import_main(monkeypatch)
+    plugin=module.UpdateManagerPlugin(context(tmp_path),{})
+    pid="astrbot_plugin_active_learner"
+    class Provider:
+        def series_module_contract(self):
+            return {"name":"series.module@1.0","version":"1.0","series_id":"ningxin_suxi",
+                    "plugin_id":pid,"display_name":"知","role":"knowledge",
+                    "standalone":{"available":True,"entry":"/pages/manager","pages":["manager"]},
+                    "capabilities":["diagnostics","webui"],"panels":["overview"]}
+        def diagnostic_log_contract(self):
+            return {"name":"series.diagnostics","version":"1.0","series_id":"ningxin_suxi","plugin_id":pid}
+        def webui_panels_contract(self):
+            return {"name":"series.webui@2.0","version":"2.0","series_id":"ningxin_suxi","plugin_id":pid,
+                    "panels":[{"id":"overview"},{"id":"memories"}]}
+        def series_control_contract(self):
+            return {"name":"series.control","version":"1.0","plugin_id":pid,"series_id":"ningxin_suxi"}
+    async def instance(_id):return Provider()
+    monkeypatch.setattr(plugin.adapter,"get_plugin_instance",instance)
+    result=asyncio.run(plugin._webui_module_contracts(pid,pid))
+    details=result["contract_details"]
+    assert result["contracts"]==4
+    assert details["module"]["role"]=="knowledge" and details["standalone"]["entry"]=="/pages/manager"
+    assert details["webui"] and details["webui_version"]=="2.0" and details["webui_panels"]==2
+
+def test_module_overview_preserves_legacy_webui_but_rejects_conflicting_declarations(monkeypatch,tmp_path):
+    module=import_main(monkeypatch);plugin=module.UpdateManagerPlugin(context(tmp_path),{})
+    pid="astrbot_plugin_companion_phone"
+    class Provider:
+        def webui_panels_contract(self):
+            return {"name":"series.webui@1.0","version":"1.0","plugin_id":pid,
+                    "series_id":"ningxin_suxi","panels":[{"id":"status"}]}
+        def series_module_contract(self):
+            return {"name":"series.module@1.0","version":"2.0","plugin_id":pid,
+                    "series_id":"ningxin_suxi","role":"phone","display_name":"通"} # conflicting suffix
+        def diagnostic_log_contract(self):
+            return {"name":"series.diagnostics","version":"1.0","plugin_id":"different-id"}
+        def series_control_contract(self):
+            return {"name":"series.control","version":"1.0","plugin_id":[]}
+    async def instance(_id):return Provider()
+    monkeypatch.setattr(plugin.adapter,"get_plugin_instance",instance)
+    details=asyncio.run(plugin._webui_module_contracts(pid,pid))["contract_details"]
+    assert details["webui"] and details["webui_version"]=="1.0" and details["webui_panels"]==1
+    assert details["module"] is None and not details["diagnostics"] and not details["control"]

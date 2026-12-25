@@ -164,3 +164,32 @@ def test_plugin_mode_sync_failure_does_not_break_reads(tmp_path):
         assert "set_mode" in row["mode_error"]
 
     asyncio.run(run())
+
+def test_panel_only_phone_reports_real_panel_availability_without_field_takeover(tmp_path):
+    class Phone:
+        async def webui_panels_contract(self):
+            return {"name":"series.webui@1.0","plugin_id":"astrbot_plugin_companion_phone",
+                    "series_id":"ningxin_suxi","panels":[{"id":"phone_status"},{"id":"phone_apps"},{"id":"phone_audit"}]}
+    phone=Phone()
+    class Adapter:
+        async def get_plugin_instance(self, ident):
+            return phone if ident=="astrbot_plugin_companion_phone" else None
+    gateway = SeriesControlGateway(Adapter(), AtomicJsonStore(tmp_path))
+    async def run():
+        payload=await gateway.overview()
+        row=next(item for item in payload["members"] if item["plugin_id"]=="astrbot_plugin_companion_phone")
+        assert row["reason"]=="CONTRACT_UNAVAILABLE"  # no invented field-control contract
+        assert row["panel_ids"]==["phone_status","phone_apps","phone_audit"]
+        assert gateway.mode=="native"
+        await gateway.set_mode("managed","owner")
+        payload=await gateway.overview()
+        row=next(item for item in payload["members"] if item["plugin_id"]=="astrbot_plugin_companion_phone")
+        assert row["panel_ids"]==["phone_status","phone_apps","phone_audit"]
+        # Foreign identity cannot claim these panel names.
+        async def foreign():
+            return {"name":"series.webui@1.0","plugin_id":"other","series_id":"ningxin_suxi","panels":[{"id":"phone_status"}]}
+        phone.webui_panels_contract=foreign
+        payload=await gateway.overview()
+        row=next(item for item in payload["members"] if item["plugin_id"]=="astrbot_plugin_companion_phone")
+        assert row["panel_ids"]==[]
+    asyncio.run(run())

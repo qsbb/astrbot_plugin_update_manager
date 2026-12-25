@@ -170,6 +170,8 @@ def test_contract_keeps_name_and_adds_fallback_field():
     data = contract()
     assert data["name"] == "series.model_router@1.0"   # 消费方精确匹配，不能改
     assert data["version"] == "1.1"
+    assert data["plugin_id"] == "astrbot_plugin_update_manager"
+    assert data["series_id"] == "ningxin_suxi"
     assert "fallback_from" in data["response_fields"]
     assert data["capabilities"] == ("resolve", "status")
 

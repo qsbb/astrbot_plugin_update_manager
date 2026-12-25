@@ -79,6 +79,7 @@ _RL = "astrbot_plugin_relationship"
 _EA = "astrbot_plugin_environment_awareness"
 _VH = "astrbot_plugin_voice_hub"
 _EB = "astrbot_plugin_embodiment_bridge"
+_CP = "astrbot_plugin_companion_phone"
 
 # ---------------------------------------------------------------- 能力
 
@@ -437,20 +438,22 @@ CAPABILITIES: tuple[dict[str, Any], ...] = (
         "providers": [
             {
                 "plugin_id": _ID,
-                "fields": ["auto_moderate", "join_audit_mode"],
-                "switch_field": "auto_moderate",
-                "switch_label": "自动审核",
-                "hint": "入群问题、通过阈值与推送模型在「序 → 设置中心 → 入群」。",
+                "fields": [],
+                "panels": ["join_review"],
+                "hint": "逐群规则在「序 → 入群审核」维护；与独立 LLM 内容审核不是同一个开关。",
             }
         ],
     },
     {
         "id": "moderation",
         "domain": "identity",
-        "title": "群管理与处罚",
-        "description": "禁言阈值、玩笑禁言与二次确认。",
+        "title": "内容审核与群管理",
+        "description": "内容审核、频率判断、处罚策略与实际处理回执。",
         "providers": [
-            {"plugin_id": _ID, "fields": [], "hint": "在「序 → 设置中心 → 处罚 / 互动」配置。"}
+            {"plugin_id": _ID, "fields": ["auto_moderate", "moderation_spam_mode"],
+             "switch_field": "auto_moderate", "switch_label": "独立 LLM 审核",
+             "panels": ["content_review"],
+             "hint": "精确启用的机器人与群、规则及处罚阈值在「序」原生设置中配置。"}
         ],
     },
     {
@@ -580,6 +583,20 @@ CAPABILITIES: tuple[dict[str, Any], ...] = (
                 ],
                 "switch_field": "diagnostic_log_enabled",
                 "switch_label": "桥接日志",
+            }
+        ],
+    },
+    {
+        "id": "phone_interaction",
+        "domain": "device",
+        "title": "手机交互与应用",
+        "description": "手机设备状态、已注册应用、交互工具及操作审计。",
+        "providers": [
+            {
+                "plugin_id": _CP,
+                "fields": [],
+                "panels": ["phone_status", "phone_apps", "phone_audit"],
+                "hint": "通过通提供的实际手机面板管理，无需伪造统一字段。开启统一接管后使用。",
             }
         ],
     },

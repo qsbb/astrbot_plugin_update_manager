@@ -891,10 +891,12 @@ function capabilityMetaText(capability) {
   const views = capability.views || [];
   const fieldCount = providers.reduce((sum, provider) => sum + (provider.fields || []).length, 0);
   if (!providers.length) return views.length ? "核自带" : "暂无可用入口";
+  if (providers.length === 1 && !fieldCount && (providers[0].panels || []).length) return "插件面板";
   if (providers.length === 1) return fieldCount ? `${fieldCount} 项可调` : "在模块里设置";
   return `${providers.length} 个模块共同提供` + (fieldCount ? ` · ${fieldCount} 项可调` : " · 在模块里设置");
 }
 function capabilityAction(capability) {
+  if ((capability.providers || []).some(provider => !(provider.fields || []).length && (provider.panels || []).length)) return "打开面板 ›";
   if ((capability.providers || []).length) return "设置 ›";
   if ((capability.views || []).length) return "打开 ›";
   return "暂无入口";
@@ -913,8 +915,18 @@ function sortCapabilities(capabilities) {
 function capabilityStatus(capability) {
   const ids = (capability.providers || []).map(provider => provider.plugin_id);
   if (!ids.length) return { label: "核内置", cls: "ok" };
-  const statuses = ids.map(id => controlMember(id)?.status || "not_loaded");
-  if (statuses.every(status => status === "managed")) return { label: "统一接管", cls: "ok" };
+  const providers = capability.providers || [];
+  const statuses = providers.map(provider => {
+    const member = controlMember(provider.plugin_id);
+    if (!(provider.fields || []).length && (provider.panels || []).length) {
+      if (!provider.panels.some(id => (member?.panel_ids || []).includes(id))) return "not_loaded";
+      return state.control?.mode === "managed" ? "panel" : "native";
+    }
+    if (member?.reason === "PLUGIN_NOT_LOADED") return "not_loaded";
+    return member?.status || "not_loaded";
+  });
+  if (statuses.every(status => status === "panel")) return { label: "插件面板", cls: "ok" };
+  if (statuses.every(status => status === "managed" || status === "panel")) return { label: "统一接管", cls: "ok" };
   if (statuses.every(status => status === "native")) return { label: "独立配置", cls: "native" };
   if (statuses.some(status => status === "not_loaded")) return { label: "部分不可用", cls: "warn" };
   if (statuses.some(status => status === "native")) return { label: "部分独立配置", cls: "mixed" };
@@ -1044,10 +1056,13 @@ function capPanelStore(pluginId) {
 function capabilityProviderHead(provider) {
   const pluginId = provider.plugin_id;
   const tab = capTabFor(pluginId);
-  const tabs = [["fields", "本能力字段"], ["all", "全部字段"], ["panels", "插件面板"], ["lifecycle", "生命周期"]];
+  const panelOnly = !(provider.fields || []).length && (provider.panels || []).length;
+  const tabs = panelOnly
+    ? [["panels", "插件面板"], ["lifecycle", "生命周期"]]
+    : [["fields", "本能力字段"], ["all", "全部字段"], ["panels", "插件面板"], ["lifecycle", "生命周期"]];
   const strip = `<div class="cap-provider-tabs" role="tablist" aria-label="${esc(memberDisplayName(pluginId))}视图">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id ? "true" : "false"}" class="cap-provider-tab ${tab === id ? "active" : ""}" data-cap-tab="${esc(pluginId)}|${id}">${label}</button>`).join("")}</div>`;
   const canOperate = state.session?.role === "owner" || state.session?.role === "admin";
-  const ops = canOperate
+  const ops = canOperate && !panelOnly
     ? `<span class="cap-provider-ops"><button class="btn" data-native-read="${esc(pluginId)}" title="读取插件自身配置并与核接管值对比">读取当前配置</button><button class="btn" data-native-freeze="${esc(pluginId)}" title="把当前生效配置写入插件自身配置，核掉线也保持一致">固化到插件</button></span>`
     : "";
   return `<div class="capability-provider-head"><strong>${esc(memberDisplayName(pluginId))}</strong>${provider.hint ? `<small>${esc(provider.hint)}</small>` : ""}${ops}</div>${strip}`;
@@ -1081,7 +1096,15 @@ async function loadCapability(capabilityId) {
   state.selectedCapability = capabilityId;
   state.selectedControlPlugin = "";
   state.capabilityData = {};
+  const panelProviders = [];
   await Promise.all((capability.providers || []).map(async provider => {
+    if (!(provider.fields || []).length && (provider.panels || []).length) {
+      setCapTab(provider.plugin_id, "panels");
+      panelProviders.push(provider);
+      return;
+    }
+    // A prior panel-only capability must not hide this capability's own settings.
+    if ((provider.fields || []).length && capTabFor(provider.plugin_id) === "panels") setCapTab(provider.plugin_id, "fields");
     try {
       const [schema, snapshot] = await Promise.all([
         get(`series/${encodeURIComponent(provider.plugin_id)}/control/schema`),
@@ -1094,6 +1117,7 @@ async function loadCapability(capabilityId) {
   }));
   state.view = "control";
   dashboard();
+  await Promise.all(panelProviders.map(provider => loadCapPanels(provider.plugin_id, provider.panels[0])));
 }
 
 function controlFieldsTab(schema, snapshot, opts) {
@@ -1117,6 +1141,7 @@ function controlFieldsTab(schema, snapshot, opts) {
     let input = "";
     if (def.secret) input = `<input type="password" data-control-field="${esc(name)}" placeholder="${current ? "已配置（不回显）" : "未配置"}" ${canWrite ? "" : "disabled"}>`;
     else if (def.type === "bool") input = `<label class="si-switch"><input type="checkbox" data-control-field="${esc(name)}" ${current === true ? "checked" : ""} ${canWrite ? "" : "disabled"} /><span>${current === true ? "启用" : "停用"}</span></label>`;
+    else if (Array.isArray(def.enum)) input = `<select data-control-field="${esc(name)}" ${canWrite ? "" : "disabled"}>${def.enum.map(choice => `<option value="${esc(choice)}" ${String(choice) === String(current) ? "selected" : ""}>${esc(choice)}</option>`).join("")}</select>`;
     else if (def.type === "int" || def.type === "float") input = `<input type="number" step="${def.type === "float" ? "any" : "1"}" min="${esc(def.minimum ?? "")}" max="${esc(def.maximum ?? "")}" value="${esc(current === null ? "" : current)}" data-control-field="${esc(name)}" ${canWrite ? "" : "disabled"}>`;
     else input = `<input type="text" value="${esc(current === null ? "" : current)}" data-control-field="${esc(name)}" ${canWrite ? "" : "disabled"}>`;
     const note = def.control === "read_only" ? `<span class="pill">只读</span>` : "";
@@ -1141,6 +1166,7 @@ function controlFieldsTab(schema, snapshot, opts) {
 
 function capabilityPanelsTab(pluginId) {
   const store = capPanelStore(pluginId);
+  if (store.disabled) return `<p class="empty-cell">统一接管未启用：managed 面板已关闭，请使用独立入口（如已提供）或在核开启统一接管。</p>`;
   if (!store.list) {
     return `<p class="empty-cell">尚未加载该插件的管理面板。</p><p class="form-hint"><button class="btn primary" data-cap-panels-load="${esc(pluginId)}">加载该插件面板</button> 面板来自插件提供的面板接口；未实现该接口的插件此区为空。</p>`;
   }
@@ -1351,7 +1377,12 @@ function bindDashboard() {
     const [pluginId, tab] = String(node.dataset.capTab || "").split("|");
     if (!pluginId || !tab) return;
     setCapTab(pluginId, tab);
-    if (tab === "panels" && !capPanelStore(pluginId).list) { dashboard(); await loadCapPanels(pluginId); return; }
+    if (tab === "panels") {
+      const provider = (capabilityById(state.selectedCapability)?.providers || []).find(item => item.plugin_id === pluginId);
+      dashboard();
+      await loadCapPanels(pluginId, (provider?.panels || [])[0]);
+      return;
+    }
     dashboard();
   }));
   document.querySelectorAll("[data-control-apply]").forEach(node => node.addEventListener("click", () => applyControlPatch(node.dataset.controlApply, node.closest("[data-capability-provider]") || document)));
@@ -1763,8 +1794,10 @@ async function openModuleInControl(pluginId) {
   state.capTabs[pluginId] = "all";
   await loadCapability(capability.id);
 }
-async function loadCapPanels(pluginId) {
+async function loadCapPanels(pluginId, preferredPanel = "") {
   const store = capPanelStore(pluginId);
+  store.data = null;
+  store.selected = "";
   try {
     store.list = await get(`series/${encodeURIComponent(pluginId)}/panels`);
     store.disabled = false;
@@ -1774,15 +1807,20 @@ async function loadCapPanels(pluginId) {
     notify(error.message, true);
   }
   dashboard();
-  const first = (store.list?.panels || [])[0];
+  const panels = store.list?.panels || [];
+  const first = preferredPanel ? panels.find(panel => panel.id === preferredPanel) : panels[0];
   if (first) await loadCapPanelData(pluginId, first.id);
+  else if (preferredPanel && !store.disabled) notify("当前插件版本未提供该能力指定的面板。", true);
 }
 async function loadCapPanelData(pluginId, panelId) {
   if (!pluginId || !panelId) return;
   const store = capPanelStore(pluginId);
   try {
     store.selected = panelId;
-    store.data = await get(`series/${encodeURIComponent(pluginId)}/panels/${encodeURIComponent(panelId)}`);
+    store.data = null;
+    const data = await get(`series/${encodeURIComponent(pluginId)}/panels/${encodeURIComponent(panelId)}`);
+    if (store.selected !== panelId) return;
+    store.data = data;
     dashboard();
   } catch (error) { notify(error.message, true); }
 }

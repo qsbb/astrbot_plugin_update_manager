@@ -145,3 +145,22 @@ def test_audit_validates_flow_contract_references(tmp_path):
     assert report["flows"]["series.test_flow"]["steps"][0]["present"] is True
     assert report["flows"]["series.test_flow"]["missing"] == ["missing.contract@1.0"]
     assert any("flow references missing contracts" in error for error in report["errors"])
+
+def test_incubating_member_inventory_is_separate_from_lifecycle_members(tmp_path):
+    registry=_write_registry(tmp_path,[])
+    doc=yaml.safe_load(registry.read_text())
+    inc="astrbot_plugin_douyin"
+    doc["incubating_members"]=[{"plugin_id":inc,"alias":"趣","lifecycle_managed":False,
+         "status":"prerelease_readonly","expected_methods":["series_module_contract","diagnostic_log_contract"],
+         "webui_version":"1.0"}]
+    registry.write_text(yaml.safe_dump(doc,allow_unicode=True))
+    repo=tmp_path/inc;repo.mkdir()
+    (repo/"metadata.yaml").write_text("version: 0.0.1")
+    (repo/"main.py").write_text("class Plugin:\n    def series_module_contract(self): return {}\n")
+    report=audit(tmp_path,registry)
+    assert inc not in report["members"]
+    item=report["incubating_members"][inc]
+    assert item["lifecycle_managed"] is False and item["present"]
+    assert item["missing_methods"]==["diagnostic_log_contract"]
+    assert any("incubating member contracts pending" in w for w in report["warnings"])
+    assert not any("incubating member" in e for e in report["errors"])

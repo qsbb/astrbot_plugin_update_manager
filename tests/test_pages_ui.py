@@ -905,7 +905,7 @@ def test_webui_control_plugin_loads_panels_independently():
     js = (PLUGIN_ROOT / "webui" / "app.js").read_text(encoding="utf-8")
     assert "function capPanelStore(" in js
     assert "async function loadCapPanels(" in js
-    assert "const first = (store.list?.panels || [])[0]" in js
+    assert "panels.find(panel => panel.id === preferredPanel)" in js
     assert "await loadCapPanelData(pluginId, first.id)" in js
     assert "data-cap-panels-load" in js
     # 没有字段契约时，插件面板与生命周期仍可达（按页签独立加载）
@@ -1348,7 +1348,7 @@ def test_manager_overview_is_compact_and_consumes_commit_fields():
     assert "overview-queue-item" in js
     assert "content-visibility:auto" in css
     # 静态资源 N+1，不改版本号。
-    assert "?v=0.23.1-1" in html
+    assert "?v=0.23.2-1" in html
 
 
 def test_log_views_are_problem_first_with_cursor_catchup_and_export():
@@ -1383,7 +1383,7 @@ def test_log_views_are_problem_first_with_cursor_catchup_and_export():
     assert "level-chip.level-error" in webui_css
     assert "level-chip.level-critical" in webui_css
     assert "max-height:62vh" in webui_css
-    assert "?v=0.23.1-1" in webui_html
+    assert "?v=0.23.2-1" in webui_html
 
 
 def test_settings_conditional_rows_for_dependent_toggles():
